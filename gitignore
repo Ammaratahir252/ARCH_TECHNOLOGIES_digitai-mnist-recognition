@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+venv/
+env/
+.env/
+.venv/
+
+# Flask
+instance/
+flask_session/
+
+# MNIST data cache (auto-downloaded on first run)
+~/scikit_learn_data/
+scikit_learn_data/
+mldata/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Model pickle files if saved
+*.pkl
+*.joblib

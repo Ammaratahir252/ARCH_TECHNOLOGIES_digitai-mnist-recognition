@@ -1,0 +1,574 @@
+{% extends "base.html" %}
+{% block title %}Draw & Predict — DigitAI{% endblock %}
+{% block page_label %}Draw & Predict{% endblock %}
+
+{% block page_css %}
+.page {
+  display: grid;
+  grid-template-columns: auto 1fr 280px;
+  min-height: calc(100vh - var(--topbar));
+  gap: 0;
+}
+
+/* ── CANVAS COLUMN ──────────────────── */
+.canvas-col {
+  padding: 28px 24px;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  width: 340px;
+  flex-shrink: 0;
+}
+.col-title   { font-size: 22px; font-weight: 600; color: var(--ink); letter-spacing: -.3px; align-self: flex-start; }
+.col-sub     { font-size: 13px; color: var(--ink3); font-weight: 300; align-self: flex-start; margin-top: -10px; }
+
+/* Canvas wrapper */
+.canvas-wrap {
+  position: relative;
+  width: 280px; height: 280px;
+  background: #111;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  cursor: crosshair;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px #2a2a2a;
+}
+#drawCanvas {
+  display: block;
+  width: 280px; height: 280px;
+  touch-action: none;
+}
+.canvas-overlay {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+  transition: opacity .3s;
+}
+.co-hint {
+  font-size: 13px; color: #333;
+  font-family: 'DM Mono', monospace;
+  text-align: center; line-height: 1.6;
+}
+.canvas-wrap.has-drawing .canvas-overlay { opacity: 0; }
+
+/* Brush controls */
+.brush-row {
+  display: flex; align-items: center; gap: 12px;
+  width: 280px;
+}
+.brush-lbl { font-size: 12px; color: var(--ink2); white-space: nowrap; }
+.brush-val { font-size: 12px; font-family: 'DM Mono', monospace; color: var(--ink); min-width: 24px; }
+input[type=range] { flex: 1; accent-color: var(--ink); cursor: pointer; }
+
+/* Action buttons */
+.action-row { display: flex; gap: 8px; width: 280px; }
+.btn {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 14px;
+  font-size: 12.5px; font-weight: 500;
+  font-family: 'DM Sans', sans-serif;
+  border-radius: var(--r-sm); cursor: pointer;
+  transition: all .14s; border: none;
+}
+.btn-predict {
+  background: var(--ink); color: #fff;
+}
+.btn-predict:hover:not(:disabled) { opacity: .83; }
+.btn-predict:disabled { opacity: .3; cursor: not-allowed; }
+.btn-clear {
+  background: var(--surface2); color: var(--ink2);
+  border: 1px solid var(--border2);
+}
+.btn-clear:hover { background: var(--surface3); color: var(--ink); }
+
+/* Preview 28x28 */
+.preview-section { width: 280px; }
+.preview-label {
+  font-size: 10.5px; font-weight: 600;
+  letter-spacing: 1px; text-transform: uppercase;
+  color: var(--ink3); margin-bottom: 8px;
+}
+.preview-row { display: flex; align-items: center; gap: 12px; }
+#previewCanvas {
+  width: 56px; height: 56px;
+  image-rendering: pixelated;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: #111;
+}
+.preview-info { font-size: 12px; color: var(--ink3); font-weight: 300; line-height: 1.6; }
+
+/* ── RESULT COLUMN ──────────────────── */
+.result-col {
+  padding: 28px;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Waiting state */
+.waiting-state {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 12px; color: var(--ink3);
+}
+.ws-ring {
+  width: 52px; height: 52px;
+  border: 1px solid var(--border2);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+}
+.ws-text  { font-size: 13px; color: var(--ink2); font-weight: 500; }
+.ws-sub   { font-size: 12px; color: var(--ink3); font-weight: 300; }
+
+/* Big prediction display */
+.pred-display {
+  display: none;
+  flex-direction: column;
+  gap: 18px;
+  animation: rise .3s ease;
+}
+@keyframes rise { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:translateY(0)} }
+
+.pred-hero {
+  display: flex; align-items: center; gap: 20px;
+  padding: 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+.digit-badge {
+  width: 88px; height: 88px;
+  background: var(--ink);
+  border-radius: var(--r-lg);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.digit-num {
+  font-size: 52px; font-weight: 700;
+  color: #fff; font-family: 'DM Mono', monospace;
+  line-height: 1;
+}
+.pred-info {}
+.pi-label { font-size: 11px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; color: var(--ink3); margin-bottom: 5px; }
+.pi-digit { font-size: 28px; font-weight: 600; color: var(--ink); line-height: 1; font-family: 'DM Mono', monospace; }
+.pi-sub   { font-size: 13px; color: var(--ink2); margin-top: 4px; font-weight: 300; }
+
+/* Confidence bar */
+.conf-section {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-lg); padding: 16px 18px;
+}
+.sec-title {
+  font-size: 10.5px; font-weight: 600; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--ink3); margin-bottom: 12px;
+}
+.conf-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
+.conf-bar-row:last-child { margin-bottom: 0; }
+.conf-digit-lbl {
+  font-size: 13px; font-weight: 600;
+  font-family: 'DM Mono', monospace;
+  color: var(--ink); width: 14px; text-align: center; flex-shrink: 0;
+}
+.conf-track {
+  flex: 1; height: 6px; background: var(--surface2);
+  border: 1px solid var(--border); border-radius: 3px; overflow: hidden;
+}
+.conf-fill {
+  height: 100%; border-radius: 3px;
+  background: var(--ink);
+  transition: width .7s cubic-bezier(.16,1,.3,1);
+}
+.conf-fill.top { background: var(--blue); }
+.conf-pct {
+  font-size: 11.5px; font-family: 'DM Mono', monospace;
+  color: var(--ink2); width: 40px; text-align: right; flex-shrink: 0;
+}
+
+/* Top-3 cards */
+.top3-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
+.top3-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 14px 12px; text-align: center;
+}
+.top3-card.first { border-color: var(--blue); background: var(--blue-bg); }
+.t3-digit {
+  font-size: 28px; font-weight: 700;
+  font-family: 'DM Mono', monospace; color: var(--ink); line-height: 1;
+}
+.top3-card.first .t3-digit { color: var(--blue); }
+.t3-prob  { font-size: 12px; font-family: 'DM Mono', monospace; color: var(--ink3); margin-top: 4px; }
+.t3-rank  { font-size: 9.5px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--ink3); margin-top: 2px; }
+.top3-card.first .t3-rank { color: var(--blue); }
+
+/* ── RIGHT COLUMN ───────────────────── */
+.right-col {
+  padding: 24px 20px;
+  background: var(--surface);
+  display: flex; flex-direction: column; gap: 22px;
+}
+.rb-title {
+  font-size: 10.5px; font-weight: 600; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--ink3); margin-bottom: 12px;
+  padding-bottom: 9px; border-bottom: 1px solid var(--border);
+}
+
+/* Model selector */
+.model-opts { display: flex; flex-direction: column; gap: 6px; }
+.model-opt {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  cursor: pointer; transition: all .14s;
+  background: var(--surface2);
+}
+.model-opt:hover  { border-color: var(--border2); background: var(--surface); }
+.model-opt.sel    { border-color: var(--ink); background: var(--ink); }
+.mo-radio {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 1.5px solid var(--border2); display: flex;
+  align-items: center; justify-content: center;
+  flex-shrink: 0; transition: border-color .15s;
+}
+.model-opt.sel .mo-radio { border-color: #fff; }
+.mo-radio::after {
+  content: ''; width: 6px; height: 6px;
+  border-radius: 50%; background: transparent; transition: background .15s;
+}
+.model-opt.sel .mo-radio::after { background: #fff; }
+.mo-name { font-size: 12.5px; font-weight: 400; color: var(--ink2); flex: 1; transition: color .15s; }
+.model-opt.sel .mo-name { color: #fff; }
+.mo-acc  { font-size: 11px; font-family: 'DM Mono', monospace; color: var(--ink3); transition: color .15s; }
+.model-opt.sel .mo-acc { color: rgba(255,255,255,.5); }
+
+/* Session stats */
+.sess-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sess-box  { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--r); padding: 12px; text-align: center; }
+.sess-n    { font-size: 24px; font-weight: 600; font-family: 'DM Mono', monospace; line-height: 1; }
+.sess-l    { font-size: 10px; color: var(--ink3); text-transform: uppercase; letter-spacing: .7px; margin-top: 3px; }
+
+/* Tips */
+.tips-list { display: flex; flex-direction: column; gap: 8px; }
+.tip-row   { display: flex; gap: 9px; align-items: flex-start; }
+.tip-dot   { width: 5px; height: 5px; border-radius: 50%; background: var(--ink3); flex-shrink: 0; margin-top: 5px; }
+.tip-text  { font-size: 12px; color: var(--ink2); line-height: 1.5; font-weight: 300; }
+{% endblock %}
+
+{% block content %}
+<div class="page">
+
+  <!-- CANVAS -->
+  <div class="canvas-col">
+    <h1 class="col-title">Draw a digit</h1>
+    <p class="col-sub">Draw any digit 0–9 on the canvas below</p>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="drawCanvas" width="280" height="280"></canvas>
+      <div class="canvas-overlay">
+        <div class="co-hint">Draw a digit here<br/>0 through 9</div>
+      </div>
+    </div>
+
+    <div class="brush-row">
+      <span class="brush-lbl">Brush size</span>
+      <input type="range" id="brushSize" min="8" max="36" step="2" value="22"/>
+      <span class="brush-val" id="brushVal">22</span>
+    </div>
+
+    <div class="action-row">
+      <button class="btn btn-predict" id="predictBtn" onclick="predict()" disabled>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <path d="M2 6h8M7 3l3 3-3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Predict
+      </button>
+      <button class="btn btn-clear" onclick="clearCanvas()">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+        Clear
+      </button>
+    </div>
+
+    <div class="preview-section">
+      <div class="preview-label">28 × 28 preview (model input)</div>
+      <div class="preview-row">
+        <canvas id="previewCanvas" width="28" height="28"></canvas>
+        <span class="preview-info">This is what the<br/>model actually sees<br/>after preprocessing</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULT -->
+  <div class="result-col">
+
+    <div class="waiting-state" id="waitState">
+      <div class="ws-ring">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+          <rect x="3" y="3" width="16" height="16" rx="3" stroke="#aaa" stroke-width="1.3"/>
+          <text x="11" y="16" text-anchor="middle" fill="#aaa" font-size="10" font-family="monospace">?</text>
+        </svg>
+      </div>
+      <div class="ws-text">Draw a digit and click Predict</div>
+      <div class="ws-sub">Model will classify it instantly</div>
+    </div>
+
+    <div class="pred-display" id="predDisplay">
+
+      <div class="pred-hero">
+        <div class="digit-badge">
+          <div class="digit-num" id="bigDigit">—</div>
+        </div>
+        <div class="pred-info">
+          <div class="pi-label">Predicted digit</div>
+          <div class="pi-digit" id="piDigit">—</div>
+          <div class="pi-sub"  id="piSub">—</div>
+        </div>
+      </div>
+
+      <div class="conf-section">
+        <div class="sec-title">Confidence per digit</div>
+        <div id="allBars"></div>
+      </div>
+
+      <div>
+        <div class="sec-title" style="font-size:10.5px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--ink3);margin-bottom:10px">Top 3 predictions</div>
+        <div class="top3-grid" id="top3Grid"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- RIGHT: Controls -->
+  <div class="right-col">
+
+    <div>
+      <div class="rb-title">Select model</div>
+      <div class="model-opts" id="modelOpts">
+        <div class="model-opt sel" onclick="selModel(this,'MLP Neural Network')" data-model="MLP Neural Network">
+          <div class="mo-radio"></div>
+          <span class="mo-name">MLP Neural Net</span>
+          <span class="mo-acc" id="accMLP">—</span>
+        </div>
+        <div class="model-opt" onclick="selModel(this,'Random Forest')" data-model="Random Forest">
+          <div class="mo-radio"></div>
+          <span class="mo-name">Random Forest</span>
+          <span class="mo-acc" id="accRF">—</span>
+        </div>
+        <div class="model-opt" onclick="selModel(this,'K-Nearest Neighbors')" data-model="K-Nearest Neighbors">
+          <div class="mo-radio"></div>
+          <span class="mo-name">K-Nearest Neighbors</span>
+          <span class="mo-acc" id="accKNN">—</span>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="rb-title">Session</div>
+      <div class="sess-grid">
+        <div class="sess-box"><div class="sess-n" id="sTotal">0</div><div class="sess-l">Predicted</div></div>
+        <div class="sess-box"><div class="sess-n" id="sAvgConf">—</div><div class="sess-l">Avg conf.</div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="rb-title">Drawing tips</div>
+      <div class="tips-list">
+        <div class="tip-row"><div class="tip-dot"></div><span class="tip-text">Draw large, centered digits that fill most of the canvas</span></div>
+        <div class="tip-row"><div class="tip-dot"></div><span class="tip-text">Use thick strokes — increase brush size for better results</span></div>
+        <div class="tip-row"><div class="tip-dot"></div><span class="tip-text">Keep digits similar to handwritten style, not printed fonts</span></div>
+        <div class="tip-row"><div class="tip-dot"></div><span class="tip-text">If prediction is wrong, try a different model from the list</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="rb-title">About MNIST</div>
+      <p style="font-size:12px;color:var(--ink2);line-height:1.6;font-weight:300">
+        70,000 handwritten digit images (28×28 px).
+        Trained using scikit-learn classifiers —
+        no deep learning, as per task requirements.
+        Images are preprocessed to match MNIST format before prediction.
+      </p>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script>
+  // ── Canvas setup ───────────────────────
+  const canvas   = document.getElementById('drawCanvas');
+  const ctx      = canvas.getContext('2d');
+  const prevCv   = document.getElementById('previewCanvas');
+  const prevCtx  = prevCv.getContext('2d');
+  let drawing    = false, hasDrawing = false;
+  let curModel   = 'MLP Neural Network';
+  let sess       = { total: 0, confSum: 0 };
+
+  // ── Canvas initialisation ──────────────────
+  function initCanvas() {
+    ctx.fillStyle   = '#000000';
+    ctx.fillRect(0, 0, 280, 280);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth   = 22;
+    ctx.lineCap     = 'round';
+    ctx.lineJoin    = 'round';
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  initCanvas();
+
+  // Brush size slider
+  document.getElementById('brushSize').addEventListener('input', function() {
+    ctx.lineWidth = parseInt(this.value);
+    document.getElementById('brushVal').textContent = this.value;
+  });
+
+  // ── Drawing events ─────────────────────────
+  function getPos(e) {
+    const rect   = canvas.getBoundingClientRect();
+    const scaleX = canvas.width  / rect.width;
+    const scaleY = canvas.height / rect.height;
+    if (e.touches) {
+      return {
+        x: (e.touches[0].clientX - rect.left) * scaleX,
+        y: (e.touches[0].clientY - rect.top)  * scaleY
+      };
+    }
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top)  * scaleY
+    };
+  }
+
+  function startDraw(e) {
+    drawing = true;
+    // Always re-set stroke style in case browser reset it
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth   = parseInt(document.getElementById('brushSize').value);
+    ctx.lineCap     = 'round';
+    ctx.lineJoin    = 'round';
+    ctx.beginPath();
+    const p = getPos(e);
+    ctx.moveTo(p.x, p.y);
+    // Draw a dot for single click
+    ctx.lineTo(p.x + 0.1, p.y + 0.1);
+    ctx.stroke();
+    markDrawn();
+    updatePreview();
+  }
+
+  function continueDraw(e) {
+    if (!drawing) return;
+    const p = getPos(e);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    markDrawn();
+    updatePreview();
+  }
+
+  canvas.addEventListener('mousedown',  e => startDraw(e));
+  canvas.addEventListener('mousemove',  e => continueDraw(e));
+  canvas.addEventListener('mouseup',    () => { drawing = false; });
+  canvas.addEventListener('mouseleave', () => { drawing = false; });
+  canvas.addEventListener('touchstart', e => { e.preventDefault(); startDraw(e); }, { passive: false });
+  canvas.addEventListener('touchmove',  e => { e.preventDefault(); continueDraw(e); }, { passive: false });
+  canvas.addEventListener('touchend',   () => { drawing = false; });
+
+  function markDrawn() {
+    if (!hasDrawing) {
+      hasDrawing = true;
+      document.getElementById('canvasWrap').classList.add('has-drawing');
+      if (modelsReady) document.getElementById('predictBtn').disabled = false;
+    }
+  }
+
+  function updatePreview() {
+    prevCtx.drawImage(canvas, 0, 0, 28, 28);
+  }
+
+  function clearCanvas() {
+    initCanvas();
+    prevCtx.fillStyle = '#000000';
+    prevCtx.fillRect(0, 0, 28, 28);
+    hasDrawing = false;
+    document.getElementById('canvasWrap').classList.remove('has-drawing');
+    document.getElementById('predictBtn').disabled = true;
+    document.getElementById('predDisplay').style.display = 'none';
+    document.getElementById('waitState').style.display   = 'flex';
+  }
+
+  function selModel(el, name) {
+    curModel = name;
+    document.querySelectorAll('.model-opt').forEach(o => o.classList.remove('sel'));
+    el.classList.add('sel');
+  }
+
+  function onReady(d) {
+    const m = d.metrics;
+    if (m['MLP Neural Network'])   document.getElementById('accMLP').textContent  = m['MLP Neural Network'].accuracy   + '%';
+    if (m['Random Forest'])         document.getElementById('accRF').textContent   = m['Random Forest'].accuracy        + '%';
+    if (m['K-Nearest Neighbors'])   document.getElementById('accKNN').textContent  = m['K-Nearest Neighbors'].accuracy  + '%';
+    if (hasDrawing) document.getElementById('predictBtn').disabled = false;
+  }
+
+  async function predict() {
+    if (!hasDrawing || !modelsReady) return;
+    document.getElementById('predictBtn').disabled = true;
+
+    const imgData = canvas.toDataURL('image/png');
+
+    try {
+      const r = await fetch('/api/predict', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ image: imgData, model: curModel })
+      });
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+
+      // Show result
+      document.getElementById('waitState').style.display   = 'none';
+      document.getElementById('predDisplay').style.display = 'flex';
+
+      document.getElementById('bigDigit').textContent = d.predicted;
+      document.getElementById('piDigit').textContent  = d.predicted;
+      document.getElementById('piSub').textContent    = `${d.confidence}% confidence · ${d.model}`;
+
+      // All bars
+      document.getElementById('allBars').innerHTML = d.all_proba.map((p, i) => `
+        <div class="conf-bar-row">
+          <span class="conf-digit-lbl">${i}</span>
+          <div class="conf-track">
+            <div class="conf-fill ${i === d.predicted ? 'top' : ''}"
+                 style="width:${Math.min(p,100)}%"></div>
+          </div>
+          <span class="conf-pct">${p.toFixed(1)}%</span>
+        </div>`).join('');
+
+      // Top 3
+      document.getElementById('top3Grid').innerHTML = d.top3.map((t, idx) => `
+        <div class="top3-card ${idx === 0 ? 'first' : ''}">
+          <div class="t3-digit">${t.digit}</div>
+          <div class="t3-prob">${t.prob}%</div>
+          <div class="t3-rank">${idx === 0 ? '1st' : idx === 1 ? '2nd' : '3rd'}</div>
+        </div>`).join('');
+
+      // Session
+      sess.total++;
+      sess.confSum += d.confidence;
+      document.getElementById('sTotal').textContent   = sess.total;
+      document.getElementById('sAvgConf').textContent = Math.round(sess.confSum / sess.total) + '%';
+
+    } catch(e) {
+      alert('Error: ' + e.message);
+    }
+
+    document.getElementById('predictBtn').disabled = false;
+  }
+</script>
+{% endblock %}
